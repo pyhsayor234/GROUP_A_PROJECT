@@ -2,7 +2,8 @@ import tkinter as tk
 from tkinter import filedialog
 import threading
 from index_builder import build_index
-from search_engine import search_word
+from search_engine import search_word, bfs_search  # ✅ import both
+import time
 
 # Globals
 file_name = ""
@@ -32,25 +33,54 @@ def build_index_background():
 # ===== Search =====
 def search():
     query = entry.get().strip()
+
     if not file_name:
         status_label.config(text="Load a CSV first!")
         return
+
     if not query:
         status_label.config(text="Enter a word to search")
         return
 
-    results = search_word(file_name, index, query, MAX_RESULTS)
+    # ⏱️ START TIMER (more accurate)
+    start_time = time.perf_counter()
+
+    # 🔍 Run BOTH searches
+    exact_results = search_word(file_name, index, query, MAX_RESULTS)
+    bfs_results = bfs_search(file_name, index, query, MAX_RESULTS)
+
+    # ⏱️ END TIMER
+    end_time = time.perf_counter()
+    time_taken = round(end_time - start_time, 6)
+
+    # Clear previous results
     result_box.delete(1.0, tk.END)
 
-    if not results:
-        result_box.insert(tk.END, "No results found\n")
-        return
+    # ===== Exact Results =====
+    result_box.insert(tk.END, "=== Exact Matches ===\n")
+    if not exact_results:
+        result_box.insert(tk.END, "No exact matches found\n")
+    else:
+        for row in exact_results:
+            result_box.insert(tk.END, " | ".join(row) + "\n")
 
-    for row in results:
-        result_box.insert(tk.END, " | ".join(row) + "\n")
+        if len(exact_results) == MAX_RESULTS:
+            result_box.insert(tk.END, f"\nShowing first {MAX_RESULTS} exact results.\n")
 
-    if len(results) == MAX_RESULTS:
-        result_box.insert(tk.END, f"\nShowing first {MAX_RESULTS} results.")
+    # ===== BFS Results =====
+    result_box.insert(tk.END, "\n=== Related Matches (BFS) ===\n")
+    if not bfs_results:
+        result_box.insert(tk.END, "No related matches found\n")
+    else:
+        for row in bfs_results:
+            result_box.insert(tk.END, " | ".join(row) + "\n")
+
+        if len(bfs_results) == MAX_RESULTS:
+            result_box.insert(tk.END, f"\nShowing first {MAX_RESULTS} related results.\n")
+
+    # ✅ SHOW TIME
+    result_box.insert(tk.END, f"\nSearch completed in {time_taken} seconds")
+    status_label.config(text=f"Search time: {time_taken} seconds")
 
 # ===== Clear =====
 def clear():
@@ -96,10 +126,12 @@ scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 result_box = tk.Text(frame, height=18, width=80, yscrollcommand=scrollbar.set,
                      bg="#34495E", fg="#ECF0F1", font=("Consolas", 11), padx=5, pady=5)
 result_box.pack(side=tk.LEFT)
+
 scrollbar.config(command=result_box.yview)
 
 # Status label
-status_label = tk.Label(root, text="No file loaded", fg="yellow", bg="#2C3E50", font=("Helvetica", 12))
+status_label = tk.Label(root, text="No file loaded", fg="yellow",
+                        bg="#2C3E50", font=("Helvetica", 12))
 status_label.pack(pady=5)
 
 root.mainloop()
